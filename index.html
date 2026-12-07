@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence splátek</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#1f6feb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; --okbg:#dcfce7; --warnbg:#fef3c7; --badbg:#fee2e2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#111827;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0;flex:1}
+  header button{background:none;border:0;color:#fff;font-size:22px;cursor:pointer;padding:0 6px}
+  main{max-width:760px;margin:0 auto;padding:14px 14px 90px}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+  .kpi{background:var(--card);border-radius:12px;padding:10px;border:1px solid var(--line)}
+  .kpi .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .kpi .v{font-size:18px;font-weight:700;margin-top:4px}
+  .search{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);font-size:15px;margin-bottom:10px;background:#fff}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+  .tab{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;white-space:nowrap;cursor:pointer}
+  .tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .sec{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:16px 4px 8px}
+  .client{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:flex;gap:12px;align-items:center;cursor:pointer}
+  .avatar{width:40px;height:40px;border-radius:50%;background:#e0e7ff;color:#3730a3;display:grid;place-items:center;font-weight:700;flex:none}
+  .client .mid{flex:1;min-width:0}
+  .client .n{font-weight:600}
+  .client .s{font-size:13px;color:var(--muted);margin-top:2px}
+  .client .r{text-align:right}
+  .client .amt{font-weight:700}
+  .badge{display:inline-block;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;margin-top:4px}
+  .b-ok{background:var(--okbg);color:var(--ok)} .b-warn{background:var(--warnbg);color:var(--warn)} .b-bad{background:var(--badbg);color:var(--bad)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .row{display:flex;justify-content:space-between;padding:6px 0;font-size:14px;border-bottom:1px dashed var(--line)}
+  .row:last-child{border-bottom:0}
+  .row span:first-child{color:var(--muted)}
+  .big{font-size:28px;font-weight:800}
+  .bar{height:10px;background:#eef2f7;border-radius:999px;overflow:hidden;margin:10px 0 4px}
+  .bar i{display:block;height:100%;background:var(--ok)}
+  .small{font-size:12px;color:var(--muted)}
+  .btn{display:block;width:100%;padding:14px;border-radius:12px;border:0;background:var(--brand);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(728px,calc(100% - 28px))}
+  .hist{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .hist:last-child{border-bottom:0}
+  .contract-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .contract-h b{font-size:15px}
+  .pill{font-size:12px;background:#f3f4f6;padding:3px 8px;border-radius:6px}
+  .next{display:flex;gap:12px;align-items:center;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px;margin-top:10px}
+  .next .d{font-size:22px;font-weight:800;color:var(--brand);line-height:1;text-align:center}
+  .next .d small{display:block;font-size:11px;font-weight:600}
+  /* modal */
+  .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+  .sheet-bg.on{display:flex}
+  .sheet{background:#fff;width:100%;max-width:760px;border-radius:18px 18px 0 0;padding:18px 16px 22px}
+  .sheet h2{margin:0 0 4px;font-size:18px}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+  input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:#fff}
+  .amount{font-size:30px;font-weight:700;text-align:center}
+  .quick{display:flex;gap:6px;margin-top:8px}
+  .quick button{flex:1;padding:9px;border:1px solid var(--line);background:#f9fafb;border-radius:8px;font-size:14px;cursor:pointer}
+  .preview{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:12px;margin:14px 0;font-size:14px}
+  .preview .row{border-color:#d1fae5}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:13px;text-align:center}
+  .cal .h{color:var(--muted);font-size:11px;padding:4px 0}
+  .cal .c{padding:8px 0;border-radius:8px;background:#fff;border:1px solid var(--line);position:relative;min-height:44px}
+  .cal .c.mut{opacity:.35}
+  .cal .c.today{border-color:var(--brand);border-width:2px}
+  .cal .c .dot{display:block;margin:3px auto 0;width:18px;height:18px;border-radius:50%;background:var(--brand);color:#fff;font-size:10px;line-height:18px;font-weight:700}
+  .cal .c.due{background:#eff6ff}
+  nav.bottom{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 0 12px;z-index:4}
+  nav.bottom a{font-size:11px;color:var(--muted);text-align:center;text-decoration:none;cursor:pointer}
+  nav.bottom a.on{color:var(--brand);font-weight:600}
+  nav.bottom a div{font-size:20px}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <button id="back" class="hide" onclick="go('list')">‹</button>
+  <h1 id="title">Moji klienti</h1>
+  <button title="Kalendář" onclick="go('cal')">📅</button>
+</header>
+
+<main id="view"></main>
+<nav class="bottom" id="nav">
+  <a data-v="list" onclick="go('list')"><div>👥</div>Klienti</a>
+  <a data-v="week" onclick="go('week')"><div>🗓️</div>Tento týden</a>
+  <a data-v="cal" onclick="go('cal')"><div>📅</div>Kalendář</a>
+  <a data-v="log" onclick="go('log')"><div>💰</div>Výběry</a>
+</nav>
+
+<div class="sheet-bg" id="sheet" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet" id="sheetBody"></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+const TODAY = new Date(2026, 11, 7); // 7. 12. 2026 – pro náhled
+const fmt = n => new Intl.NumberFormat('cs-CZ').format(Math.round(n)) + ' Kč';
+const fd = d => d.toLocaleDateString('cs-CZ');
+const parse = s => { const [d,m,y] = s.split('.').map(Number); return new Date(y, m-1, d); };
+const dnu = (a,b) => Math.round((b - a) / 86400000);
+
+let state = JSON.parse(localStorage.getItem('splatky') || 'null') || structuredClone(SEED);
+const save = () => localStorage.setItem('splatky', JSON.stringify(state));
+
+function nextDue(c){ // c = smlouva
+  const day = c.vyplatniDen;
+  let d = new Date(TODAY.getFullYear(), TODAY.getMonth(), day);
+  // pokud už letos v tomto měsíci zaplatil po minulém termínu, další je příští měsíc
+  const last = c.platby.length ? parse(c.platby[c.platby.length-1].datum) : null;
+  const prevDue = new Date(d.getFullYear(), d.getMonth()-1, day);
+  if (d < TODAY || (last && last >= prevDue && last > new Date(d.getFullYear(), d.getMonth()-1, day) && false)) d = new Date(d.getFullYear(), d.getMonth()+1, day);
+  return d;
+}
+function lastPay(c){ return c.platby.length ? c.platby[c.platby.length-1] : null; }
+function clientNext(k){ return k.smlouvy.map(nextDue).sort((a,b)=>a-b)[0]; }
+function clientRest(k){ return k.smlouvy.reduce((s,c)=>s+c.zbyva,0); }
+function clientArrears(k){ return k.smlouvy.reduce((s,c)=>s+c.nedoplatek,0); }
+function status(k){
+  const a = clientArrears(k), n = dnu(TODAY, clientNext(k));
+  if (a > 0) return ['b-bad','Nedoplatek ' + fmt(a)];
+  if (n <= 7) return ['b-warn','Splátka za ' + n + ' dní'];
+  return ['b-ok','V pořádku'];
+}
+const initials = n => n.split(' ').map(x=>x[0]).join('').slice(0,2);
+
+function go(v, arg){
+  location.hash = v + (arg!=null ? '/' + arg : '');
+}
+window.onhashchange = render;
+
+function render(){
+  closeSheet();
+  const [v, arg] = (location.hash.slice(1) || 'list').split('/');
+  document.getElementById('back').classList.toggle('hide', v !== 'client');
+  document.querySelectorAll('nav.bottom a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  document.getElementById('nav').classList.toggle('hide', v === 'client');
+  const el = document.getElementById('view');
+  ({list:viewList, client:()=>viewClient(+arg), week:viewWeek, cal:viewCal, log:viewLog}[v] || viewList)(el);
+  window.scrollTo(0,0);
+}
+
+function clientRow(k, i, extra){
+  const [cls, txt] = status(k);
+  return `<div class="client" onclick="go('client',${i})">
+    <div class="avatar">${initials(k.jmeno)}</div>
+    <div class="mid"><div class="n">${k.jmeno}</div>
+      <div class="s">${k.obec} · ${k.smlouvy.length} ${k.smlouvy.length>1?'smlouvy':'smlouva'} · další splátka ${fd(clientNext(k))}</div>
+      <span class="badge ${cls}">${txt}</span></div>
+    <div class="r"><div class="small">zbývá</div><div class="amt">${fmt(clientRest(k))}</div>${extra||''}</div>
+  </div>`;
+}
+
+function viewList(el){
+  document.getElementById('title').textContent = 'Moji klienti';
+  const total = state.klienti.reduce((s,k)=>s+clientRest(k),0);
+  const arrears = state.klienti.reduce((s,k)=>s+clientArrears(k),0);
+  const monthStart = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
+  const collected = allPayments().filter(p => parse(p.datum) >= monthStart).reduce((s,p)=>s+p.castka,0);
+  el.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Celkem zbývá</div><div class="v">${fmt(total)}</div></div>
+      <div class="kpi"><div class="l">Vybráno v prosinci</div><div class="v" style="color:var(--ok)">${fmt(collected)}</div></div>
+      <div class="kpi"><div class="l">Nedoplatky</div><div class="v" style="color:var(--bad)">${fmt(arrears)}</div></div>
+    </div>
+    <input class="search" placeholder="🔍  Hledat jméno, obec, číslo smlouvy…" oninput="filterList(this.value)">
+    <div class="tabs"><span class="tab on">Všichni (${state.klienti.length})</span><span class="tab">S nedoplatkem</span><span class="tab">Splátka do 7 dní</span><span class="tab">Podle obce</span></div>
+    <div id="rows">${state.klienti.map((k,i)=>clientRow(k,i)).join('')}</div>`;
+}
+function filterList(q){
+  q = q.toLowerCase();
+  document.getElementById('rows').innerHTML = state.klienti.map((k,i)=>({k,i}))
+    .filter(({k}) => (k.jmeno+' '+k.obec+' '+k.smlouvy.map(s=>s.cislo).join(' ')).toLowerCase().includes(q))
+    .map(({k,i})=>clientRow(k,i)).join('');
+}
+
+function viewClient(i){
+  const k = state.klienti[i];
+  document.getElementById('title').textContent = k.jmeno;
+  const el = document.getElementById('view');
+  el.innerHTML = `
+    <div class="card">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div class="avatar" style="width:52px;height:52px;font-size:18px">${initials(k.jmeno)}</div>
+        <div style="flex:1"><div style="font-weight:700;font-size:17px">${k.jmeno}</div>
+          <div class="small">${k.adresa} · klientem od ${k.klientemOd} · č. ${k.cisloKlienta}</div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        ${k.telefony.map(t=>`<a class="btn ghost" style="padding:9px;font-size:14px;text-align:center;text-decoration:none" href="tel:${t}">📞 ${t}</a>`).join('')}
+      </div>
+      ${k.dohoda ? `<div class="small" style="margin-top:10px;background:#fffbeb;padding:8px;border-radius:8px">📝 ${k.dohoda}</div>`:''}
+    </div>
+    ${k.smlouvy.map((c,j)=>contractCard(i,j,c)).join('')}
+    <div class="sec">Historie výběrů</div>
+    <div class="card">${historyHtml(k)}</div>
+    <div class="fab"><button class="btn" onclick="openPay(${i})">＋ Zapsat výběr</button></div>`;
+}
+
+function contractCard(i,j,c){
+  const paid = c.celkem - c.zbyva, pct = Math.min(100, paid / c.celkem * 100);
+  const nd = nextDue(c), lp = lastPay(c);
+  return `<div class="card">
+    <div class="contract-h"><b>Smlouva ${c.cislo}</b><span class="pill">${c.typ}</span></div>
+    <div class="small">Zbývá splatit</div>
+    <div class="big">${fmt(c.zbyva)}</div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="small">Splaceno ${fmt(paid)} z ${fmt(c.celkem)} (${pct.toFixed(0)} %)</div>
+    <div class="next">
+      <div class="d">${nd.getDate()}.<small>${nd.toLocaleDateString('cs-CZ',{month:'short'})}</small></div>
+      <div style="flex:1"><b>Další splátka ${fd(nd)}</b><div class="small">za ${dnu(TODAY,nd)} dní · výplatní den ${c.vyplatniDen}. v měsíci${c.splatka?` · splátka ${fmt(c.splatka)}`:''}</div></div>
+    </div>
+    <div style="margin-top:10px">
+      <div class="row"><span>Poslední platba</span><span>${lp ? lp.datum + ' · ' + fmt(lp.castka) : '—'}</span></div>
+      <div class="row"><span>Nedoplatek</span><span style="color:${c.nedoplatek?'var(--bad)':'inherit'};font-weight:600">${fmt(c.nedoplatek)}</span></div>
+      <div class="row"><span>Sleva</span><span>${fmt(c.sleva)}</span></div>
+      <div class="row"><span>Zůstatek po slevě</span><span>${fmt(c.zbyva - c.sleva)}</span></div>
+      <div class="row"><span>Datum smlouvy</span><span>${c.datum}</span></div>
+    </div>
+  </div>`;
+}
+
+function historyHtml(k){
+  const ps = k.smlouvy.flatMap(c => c.platby.map(p => ({...p, cislo:c.cislo}))).sort((a,b)=>parse(b.datum)-parse(a.datum));
+  if (!ps.length) return '<div class="small">Zatím žádné výběry.</div>';
+  return ps.map(p => `<div class="hist"><div><b>${p.datum}</b><div class="small">${p.cislo}${p.pozn?' · '+p.pozn:''}</div></div><div style="font-weight:700;color:var(--ok)">+ ${fmt(p.castka)}</div></div>`).join('');
+}
+
+function openPay(i){
+  const k = state.klienti[i];
+  const sb = document.getElementById('sheetBody');
+  sb.innerHTML = `
+    <h2>Zapsat výběr</h2><div class="small">${k.jmeno}</div>
+    <label>Smlouva</label>
+    <select id="pc" onchange="updPrev(${i})">${k.smlouvy.map((c,j)=>`<option value="${j}">${c.cislo} – zbývá ${fmt(c.zbyva)}</option>`).join('')}</select>
+    <label>Vybraná částka (Kč)</label>
+    <input id="pa" class="amount" inputmode="numeric" value="1000" oninput="updPrev(${i})">
+    <div class="quick">${[500,1000,2000,3000].map(v=>`<button onclick="pa.value=${v};updPrev(${i})">${v}</button>`).join('')}</div>
+    <label>Datum výběru</label>
+    <input id="pd" type="date" value="${TODAY.toISOString().slice(0,10)}">
+    <label>Poznámka (nepovinné)</label>
+    <input id="pn" placeholder="např. hotově, doplatí v pátek…">
+    <div class="preview" id="prev"></div>
+    <button class="btn" onclick="savePay(${i})">Uložit výběr</button>`;
+  document.getElementById('sheet').classList.add('on');
+  updPrev(i);
+}
+function updPrev(i){
+  const c = state.klienti[i].smlouvy[+pc.value], a = +pa.value || 0;
+  prev.innerHTML = `<div class="row"><span>Zbývá nyní</span><span>${fmt(c.zbyva)}</span></div>
+    <div class="row"><span>Vybráno</span><span style="color:var(--ok)">− ${fmt(a)}</span></div>
+    <div class="row"><span><b>Zbývá po výběru</b></span><span><b>${fmt(Math.max(0,c.zbyva-a))}</b></span></div>
+    <div class="row"><span>Další splátka</span><span>${fd(nextDue(c))}</span></div>`;
+}
+function savePay(i){
+  const c = state.klienti[i].smlouvy[+pc.value], a = +pa.value || 0;
+  const [y,m,d] = pd.value.split('-').map(Number);
+  c.zbyva = Math.max(0, c.zbyva - a);
+  c.nedoplatek = Math.max(0, c.nedoplatek - a);
+  c.platby.push({datum: `${d}.${m}.${y}`, castka: a, pozn: pn.value});
+  save(); closeSheet(); render();
+}
+function closeSheet(){ document.getElementById('sheet').classList.remove('on'); }
+
+function allPayments(){
+  return state.klienti.flatMap(k => k.smlouvy.flatMap(c => c.platby.map(p => ({...p, jmeno:k.jmeno, cislo:c.cislo}))));
+}
+
+function viewWeek(el){
+  document.getElementById('title').textContent = 'Splátky – nejbližší dny';
+  const items = state.klienti.flatMap((k,i) => k.smlouvy.map(c => ({k,i,c,d:nextDue(c)}))).sort((a,b)=>a.d-b.d);
+  const groups = {};
+  items.forEach(x => (groups[fd(x.d)] ||= []).push(x));
+  el.innerHTML = `
+    <div class="card" style="background:#111827;color:#fff;border:0">
+      <div class="small" style="color:#9ca3af">Nejbližší výplatní den</div>
+      <div class="big">${fd(items[0].d)} <span style="font-size:15px;font-weight:500;color:#9ca3af">za ${dnu(TODAY,items[0].d)} dní</span></div>
+      <div class="small" style="color:#9ca3af">${items.length} splátek · očekáváno ${fmt(items.reduce((s,x)=>s+(x.c.splatka||x.c.nedoplatek),0))}</div>
+    </div>
+    ${Object.entries(groups).map(([d,xs]) => `<div class="sec">${d} · za ${dnu(TODAY,xs[0].d)} dní</div>` +
+      xs.map(x => `<div class="client" onclick="go('client',${x.i})">
+        <div class="avatar">${initials(x.k.jmeno)}</div>
+        <div class="mid"><div class="n">${x.k.jmeno}</div><div class="s">${x.c.cislo} · poslední platba ${lastPay(x.c)?.datum||'—'}</div>
+        ${x.c.nedoplatek?`<span class="badge b-bad">nedoplatek ${fmt(x.c.nedoplatek)}</span>`:''}</div>
+        <div class="r"><div class="small">splátka</div><div class="amt">${x.c.splatka?fmt(x.c.splatka):'dle dohody'}</div></div>
+      </div>`).join('')).join('')}`;
+}
+
+function viewCal(el){
+  document.getElementById('title').textContent = 'Kalendář splátek';
+  const y = TODAY.getFullYear(), m = TODAY.getMonth();
+  const first = new Date(y,m,1), start = (first.getDay()+6)%7, days = new Date(y,m+1,0).getDate();
+  const due = {};
+  state.klienti.forEach(k => k.smlouvy.forEach(c => { due[c.vyplatniDen] = (due[c.vyplatniDen]||0)+1; }));
+  // pro ukázku přidáme i jiné výplatní dny
+  let cells = '';
+  for (let i=0;i<start;i++) cells += `<div class="c mut"></div>`;
+  for (let d=1; d<=days; d++){
+    const n = due[d];
+    cells += `<div class="c ${n?'due':''} ${d===TODAY.getDate()?'today':''}">${d}${n?`<span class="dot">${n}</span>`:''}</div>`;
+  }
+  el.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>‹</b><b style="font-size:17px">Prosinec 2026</b><b>›</b></div>
+      <div class="cal">${['Po','Út','St','Čt','Pá','So','Ne'].map(x=>`<div class="h">${x}</div>`).join('')}${cells}</div>
+    </div>
+    <div class="sec">15. prosince – splatné</div>
+    ${state.klienti.map((k,i)=>clientRow(k,i)).join('')}`;
+}
+
+function viewLog(el){
+  document.getElementById('title').textContent = 'Výběry';
+  const ps = allPayments().sort((a,b)=>parse(b.datum)-parse(a.datum));
+  const byDay = {};
+  ps.forEach(p => (byDay[p.datum] ||= []).push(p));
+  el.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><div class="l">Tento týden</div><div class="v">${fmt(ps.filter(p=>dnu(parse(p.datum),TODAY)<7).reduce((s,p)=>s+p.castka,0))}</div></div>
+      <div class="kpi"><div class="l">Listopad</div><div class="v">${fmt(ps.filter(p=>parse(p.datum).getMonth()===10).reduce((s,p)=>s+p.castka,0))}</div></div>
+      <div class="kpi"><div class="l">Počet výběrů</div><div class="v">${ps.length}</div></div>
+    </div>
+    ${Object.entries(byDay).map(([d,xs]) => `<div class="sec">${d} · celkem ${fmt(xs.reduce((s,p)=>s+p.castka,0))}</div><div class="card">` +
+      xs.map(p=>`<div class="hist"><div><b>${p.jmeno}</b><div class="small">${p.cislo}${p.pozn?' · '+p.pozn:''}</div></div><div style="font-weight:700;color:var(--ok)">+ ${fmt(p.castka)}</div></div>`).join('') + '</div>').join('')}
+    <button class="btn ghost" style="margin-top:6px">⬇ Export do Excelu</button>`;
+}
+
+render();
+</script>
+</body>
+</html>
