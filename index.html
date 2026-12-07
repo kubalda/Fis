@@ -45,6 +45,9 @@
   .big{font-size:28px;font-weight:800}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
   .two .small{margin-bottom:2px}
+  .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+  .three .small{margin-bottom:2px;min-height:2.6em}
+  .three .big{font-size:clamp(17px,5.2vw,26px);white-space:nowrap}
   .small{font-size:12px;color:var(--muted)}
   .btn{display:block;width:100%;padding:14px;border-radius:12px;border:0;background:var(--brand);color:#fff;font-size:16px;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
   .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
@@ -203,6 +206,11 @@ const sorted = () => state.klienti.map((k,i) => ({k,i}))
   .sort((a,b) => prijmeni(a.k).localeCompare(prijmeni(b.k), 'cs') || a.k.jmeno.localeCompare(b.k.jmeno, 'cs'));
 const initials = n => n.split(' ').map(x => x[0]).join('').slice(0,2);
 // OBM30 / OBM50 = obnovený klient se slevou 30 % / 50 % na úrocích
+// Pravidelná měsíční splátka podle sazebníku 14-XX (14 splátek): půjčka XX 000 Kč, celkem XX × 1 862 Kč,
+// splátka XX × 133 Kč – např. 14-05 = 665 Kč, 14-36 = 4 788 Kč, 14-50 = 6 650 Kč
+const SAZEBNIK = {};
+for (let x = 5; x <= 50; x++) SAZEBNIK['14-' + String(x).padStart(2, '0')] = { pujcka: x * 1000, celkem: x * 1862, splatka: x * 133, mesicu: 14 };
+const sazba = c => { const m = String(c.typ || '').match(/\b(\d{2}-\d{2})\b/); return m ? SAZEBNIK[m[1]] || null : null; };
 const obmSleva = c => { const m = String(c.obm || '').match(/OBM\s*(\d+)/i); return m ? +m[1] : null; };
 const obmBadges = k => [...new Set(k.smlouvy.map(obmSleva).filter(x => x != null))]
   .map(x => `<span class="badge b-ok">🔄 Obnovený −${x} % úroky</span>`).join('');
@@ -328,9 +336,11 @@ function contractCard(c){
   const [nt, ncl] = c.nabidka ? nabLabel(c.nabidka) : [];
   return `<div class="card">
     <div class="contract-h"><b>Smlouva ${esc(c.cislo)}</b><span class="pill">${esc(c.typ || '')}</span></div>
-    <div class="two">
+    <div class="three">
       <div><div class="small">Zůstatek po slevě</div><div class="big">${fmt(st.zps)}</div></div>
       <div><div class="small">Sleva</div><div class="big" style="color:var(--ok)">${fmt(c.sleva)}</div></div>
+      <div><div class="small">Pravidelná splátka</div><div class="big" style="color:var(--brand)">${sazba(c) ? fmt(sazba(c).splatka) : '—'}</div>
+        <div class="small">${sazba(c) ? 'měsíčně' : 'typ není v sazebníku'}</div></div>
     </div>
     ${st.odecteno ? `<div class="small" style="margin-top:4px">už odečteny tvoje výběry po kolekťáku: −${fmt(st.odecteno)}</div>` : ''}
     ${c.nabidka ? `<div class="offer ${ncl}">⭐ Nabídka: ${nt}</div>` : ''}
@@ -344,7 +354,7 @@ function contractCard(c){
       <div class="row"><span>Vybrat</span><span style="color:${st.vybrat ? 'var(--bad)' : 'inherit'};font-weight:600">${fmt(st.vybrat)}</span></div>
       <div class="row"><span>Zbývá splatit</span><span>${fmt(st.zbyva)}</span></div>
       <div class="row"><span>Celkem</span><span>${fmt(c.celkem)}</span></div>
-      <div class="row"><span>Splátka</span><span>${fmt(c.splatka)}</span></div>
+      <div class="row"><span>Splátka (kolekťák)</span><span>${fmt(c.splatka)}</span></div>
       <div class="row"><span>Nedoplatek</span><span>${fmt(c.nedoplatek)}</span></div>
       <div class="row"><span>Po splatnosti</span><span>${c.poSplatnosti ?? '—'}</span></div>
       <div class="row"><span>Kvalita</span><span>${c.kvalita != null ? String(c.kvalita).replace('.', ',') + ' %' : '—'}</span></div>
