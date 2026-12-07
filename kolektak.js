@@ -33,7 +33,7 @@
   const isLabel = s => s in FIELDS || /^(Platební Historie:|Datum|Typ půjčky:|Výplatní den:|Smlouva:)/.test(s);
 
   function parseKolektakItems(items) {
-    const out = { oz: '', tyden: null, rok: null, klienti: [] };
+    const out = { oz: '', kod: '', tyden: null, rok: null, klienti: [] };
     items = items.map(i => ({ ...i, str: i.str.replace(/\s+/g, ' ').trim() })).filter(i => i.str);
     // Jméno rozdělené do dvou položek („Tomáš“ + „Krkoška, 76“) spojíme
     for (let i = 0; i + 2 < items.length; i++) {
@@ -72,6 +72,7 @@
       const it = items[i], s = it.str, next = items[i + 1];
       // Záhlaví stránky
       if (s === 'OZ:') { if (next) out.oz = next.str; i++; continue; }
+      if (!k && !out.kod && /^(?=.*\d)(?=.*[A-Z])[0-9A-Z]{4,8}$/.test(s)) { out.kod = s; continue; } // kód OZ, např. 13A89
       let m;
       if ((m = s.match(/^Týden:\s*(\d+)/))) { out.tyden = +m[1]; continue; }
       if ((m = s.match(/^Rok:\s*(\d+)/))) { out.rok = +m[1]; continue; }
@@ -154,6 +155,15 @@
       let r;
       while ((r = re.exec(part))) rows.push({ jmeno: (r[2].trim() + ' ' + r[1].trim().split(' ').pop()).trim(), cislo: r[3], datum: r[4], posledniPlatba: r[5] });
       return rows;
+    };
+    // Sumarizace (souhrn firmy) – převezmeme hodnoty tak, jak jsou
+    const sumText = t.split('Doplacené smlouvy')[0];
+    const g = re => { const m = sumText.match(re); return m ? m[1].trim() : null; };
+    if (sumText.includes('Sumarizace')) out.sumarizace = {
+      splatka: num(g(/Splátka:\s*(-?[\d\s]+)\s*Kč/)), zbyva: num(g(/Zbývá splatit:\s*(-?[\d\s]+)\s*Kč/)),
+      pocetSmluv: num(g(/Počet smluv:\s*(\d+)/)), vybrat: num(g(/Vybrat:\s*(-?[\d\s]+)\s*Kč/)),
+      nedoplatek: num(g(/Nedoplatek:\s*(-?[\d\s]+)\s*Kč/)), kategorie: g(/Kategorie:\s*(\S+)/),
+      kvalita: g(/v %\s*([\d,]+\s*%)/), podKvalitou: g(/v %\s*[\d,]+\s*%\s*(\d+)/), podKvalitouPct: g(/v %\s*[\d,]+\s*%\s*\d+\s*([\d,]+\s*%)/),
     };
     out.doplacene = sekce('Doplacené smlouvy', 'Smlouvy 3 měsíce bez platby');
     out.bezPlatby3m = sekce('Smlouvy 3 měsíce bez platby');
