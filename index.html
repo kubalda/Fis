@@ -194,9 +194,10 @@ function lastPay(c){
 const clientNext = k => k.smlouvy.map(nextDue).filter(Boolean).sort((a,b) => a - b)[0] || null;
 const clientZps = k => k.smlouvy.reduce((s,c) => s + stavSmlouvy(c).zps, 0);
 const clientVybrat = k => k.smlouvy.reduce((s,c) => s + stavSmlouvy(c).vybrat, 0);
-const NAB = { REF: ['Refík','b-ref'], SOU: ['Souběh','b-sou'] };
+const NAB = { REF: ['Refík','b-ref'], R: ['Refík','b-ref'], SOU: ['Souběh','b-sou'] };
+const NAB_KOD = { R: 'REF' }; // různé zkratky téže nabídky
 const nabLabel = n => (NAB[n] || [n,'b-gray']);
-const clientOffers = k => [...new Set(k.smlouvy.map(c => c.nabidka).filter(Boolean))];
+const clientOffers = k => [...new Set(k.smlouvy.map(c => NAB_KOD[c.nabidka] || c.nabidka).filter(Boolean))];
 const prijmeni = k => k.jmeno.replace(/\(.*?\)/g, '').trim().split(' ').slice(-1)[0] || k.jmeno;
 const sorted = () => state.klienti.map((k,i) => ({k,i}))
   .sort((a,b) => prijmeni(a.k).localeCompare(prijmeni(b.k), 'cs') || a.k.jmeno.localeCompare(b.k.jmeno, 'cs'));
