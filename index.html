@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Evidence splátek</title>
+<meta name="claude:search" content="Mobilní aplikace pro evidenci splátek klientů s půjčkou. Nahraješ týdenní PDF kolekťák, aplikace z něj načte klienty, slevy, zůstatky po slevě a nabídky, a ty zapisuješ vybrané částky, které se odečtou od zůstatku. Seznam klientů podle abecedy, přehled výběrů za měsíc a nabídky refík / souběh.">
 <style>
   :root{
     --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --muted:#6b7280; --line:#e5e7eb;
@@ -90,6 +91,7 @@
   <span class="wk" id="wk"></span>
 </header>
 
+<div id="note" class="hide" style="background:#fef3c7;color:#78350f;padding:8px 16px;font-size:13px"></div>
 <main id="view"></main>
 <nav class="bottom" id="nav">
   <a data-v="list" onclick="go('list')"><div>👥</div>Klienti</a>
@@ -118,8 +120,54 @@ const dnu = (a,b) => Math.round((b - a) / 86400000);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // state = { kolektak: {tyden, rok, datum (ISO), oz, nahrano}, klienti: [...], platby: [{cislo, datum ISO, castka, pozn}] }
-let state = JSON.parse(localStorage.getItem(KEY) || 'null') || { kolektak: null, klienti: [], platby: [] };
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+// --- úložiště: soukromá data uživatele v databázi aplikace, záloha v prohlížeči -------
+const lsGet = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+let state = lsGet() || { kolektak: null, klienti: [], platby: [] };
+const cache = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const store = { db: null, base: null, ready: false, err: '' };
+const save = cache; // jen lokální mezipaměť; trvalé zápisy jdou přes saveKolektak / addPay / removePay
+
+async function initStore(){
+  try {
+    if (!window.claude || !claude.use) throw 0;
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+    const uid = user && await user.id();
+    if (!db || !uid) throw 0;
+    store.db = db;
+    store.base = db.doc('data/users/' + uid + '/main');
+    const t = setTimeout(() => { store.err = 'Data se zatím nepodařilo načíst ze serveru – zobrazuji poslední uloženou kopii.'; render(); }, 10000);
+    let got = 0;
+    const done = () => { if (++got >= 2) { clearTimeout(t); store.err = ''; store.ready = true; } };
+    db.doc('data/users/' + uid + '/kolektak').onSnapshot(snap => {
+      const d = snap.exists ? snap.data() : null;
+      state.kolektak = d ? d.kolektak : null;
+      state.klienti = d ? structuredClone(d.klienti) : [];
+      if (!snap.metadata.fromCache) done();
+      cache(); rerender();
+    }, e => { store.err = 'Spojení s úložištěm se přerušilo. Obnov stránku.'; rerender(); });
+    store.base.collection('platby').onSnapshot(snap => {
+      state.platby = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!snap.metadata.fromCache) done();
+      cache(); rerender();
+    }, e => { store.err = 'Spojení s úložištěm se přerušilo. Obnov stránku.'; rerender(); });
+    store.kolRef = db.doc('data/users/' + uid + '/kolektak');
+  } catch { store.db = null; }
+}
+// znovu vykreslit, jen pokud uživatel zrovna nepíše do formuláře
+function rerender(){ if (!document.getElementById('sheet').classList.contains('on') && !pending) render(true); }
+async function saveKolektak(){
+  cache();
+  if (store.kolRef) await store.kolRef.set({ kolektak: state.kolektak, klienti: state.klienti });
+}
+async function addPay(p){
+  p.ulozeno = new Date().toISOString();
+  if (store.base) { const ref = store.base.collection('platby').doc(); p.id = ref.id; state.platby.push(p); cache(); await ref.set(p); }
+  else { p.id = 'l' + Date.now(); state.platby.push(p); cache(); }
+}
+async function removePay(id){
+  state.platby = state.platby.filter(p => p.id !== id); cache();
+  if (store.base) await store.base.collection('platby').doc(id).delete();
+}
 
 // --- výpočty ---------------------------------------------------------------
 const kolDatum = () => state.kolektak ? fromIso(state.kolektak.datum) : null;
@@ -155,20 +203,22 @@ const initials = n => n.split(' ').map(x => x[0]).join('').slice(0,2);
 const offerBadges = k => clientOffers(k).map(n => { const [t,c] = nabLabel(n); return `<span class="badge ${c}">⭐ ${t}</span>`; }).join('');
 
 // --- navigace -----------------------------------------------------------------
-function go(v, arg){ location.hash = v + (arg != null ? '/' + arg : ''); }
+function go(v, arg){ if (v !== 'import') pending = null; location.hash = v + (arg != null ? '/' + arg : ''); }
 window.onhashchange = render;
 
-function render(){
-  closeSheet();
+function render(keep){
+  if (!keep) closeSheet();
   const [v, arg] = (location.hash.slice(1) || 'list').split('/');
   document.getElementById('back').classList.toggle('hide', v !== 'client');
   document.querySelectorAll('nav.bottom a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   document.getElementById('nav').classList.toggle('hide', v === 'client');
   document.getElementById('wk').textContent = state.kolektak ? `kolekťák ${state.kolektak.tyden}. týden` : '';
   const el = document.getElementById('view');
+  document.getElementById('note').textContent = store.err;
+  document.getElementById('note').classList.toggle('hide', !store.err);
   if (!state.klienti.length && v !== 'import') return viewEmpty(el);
   ({list:viewList, client:() => viewClient(+arg), offers:viewOffers, log:viewLog, import:viewImport}[v] || viewList)(el);
-  window.scrollTo(0,0);
+  if (!keep) window.scrollTo(0,0);
 }
 
 function viewEmpty(el){
@@ -294,12 +344,12 @@ function contractCard(c){
   </div>`;
 }
 function historyHtml(k){
-  const ps = state.platby.map((p,idx) => ({...p, idx})).filter(p => k.smlouvy.some(c => c.cislo === p.cislo))
+  const ps = state.platby.filter(p => k.smlouvy.some(c => c.cislo === p.cislo))
     .sort((a,b) => b.datum.localeCompare(a.datum));
   if (!ps.length) return '<div class="small">Zatím žádné zapsané výběry.</div>';
   return ps.map(p => `<div class="hist"><div><b>${fd(fromIso(p.datum))}</b><div class="small">${esc(p.cislo)}${p.pozn ? ' · ' + esc(p.pozn) : ''}</div></div>
     <div style="text-align:right"><div style="font-weight:700;color:var(--ok)">+ ${fmt(p.castka)}</div>
-    <a class="small" style="color:var(--bad);cursor:pointer" onclick="delPay(${p.idx})">smazat</a></div></div>`).join('');
+    <a class="small" style="color:var(--bad);cursor:pointer" onclick="delPay('${esc(p.id)}')">smazat</a></div></div>`).join('');
 }
 
 // --- zápis výběru --------------------------------------------------------------
@@ -317,7 +367,7 @@ function openPay(i){
     <label>Poznámka (nepovinné)</label>
     <input id="pn" placeholder="např. doplatí v pátek…">
     <div class="preview" id="prev"></div>
-    <button class="btn" onclick="savePay(${i})">Uložit výběr</button>`;
+    <button class="btn" id="saveBtn" onclick="savePay(${i})">Uložit výběr</button>`;
   document.getElementById('sheet').classList.add('on');
   updPrev(i);
 }
@@ -328,15 +378,25 @@ function updPrev(i){
     <div class="row"><span><b>Po slevě po výběru</b></span><span><b>${fmt(st.zps - a)}</b></span></div>
     <div class="row"><span>Další splátka</span><span>${fd(nextDue(c))}</span></div>`;
 }
-function savePay(i){
+async function savePay(i){
   const c = state.klienti[i].smlouvy[+pc.value], a = +String(pa.value).replace(/\s/g,'') || 0;
   if (a <= 0) { pa.focus(); return; }
-  state.platby.push({ cislo: c.cislo, datum: pd.value || iso(TODAY), castka: a, pozn: pn.value.trim() });
-  save(); closeSheet(); render();
+  const btn = document.getElementById('saveBtn'); btn.disabled = true; btn.textContent = 'Ukládám…';
+  try {
+    await addPay({ cislo: c.cislo, datum: pd.value || iso(TODAY), castka: a, pozn: pn.value.trim() });
+    closeSheet(); render();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'Uložit výběr';
+    document.getElementById('prev').insertAdjacentHTML('beforeend', '<div style="color:var(--bad);margin-top:6px">Uložení se nepovedlo, zkus to znovu.</div>');
+  }
 }
-function delPay(idx){
-  if (!confirm('Smazat tento výběr?')) return;
-  state.platby.splice(idx, 1); save(); render();
+function delPay(id){
+  const p = state.platby.find(x => x.id === id); if (!p) return;
+  document.getElementById('sheetBody').innerHTML = `<h2>Smazat výběr?</h2>
+    <p>${fd(fromIso(p.datum))} · ${esc(p.cislo)} · <b>${fmt(p.castka)}</b></p>
+    <div style="display:flex;gap:8px"><button class="btn ghost" onclick="closeSheet()">Zpět</button>
+    <button class="btn" style="background:var(--bad)" onclick="removePay('${esc(id)}').finally(()=>{closeSheet();render(true)})">Smazat</button></div>`;
+  document.getElementById('sheet').classList.add('on');
 }
 function closeSheet(){ document.getElementById('sheet').classList.remove('on'); }
 
@@ -379,8 +439,8 @@ document.getElementById('file').onchange = async e => {
   const box = () => document.getElementById('imp');
   setTimeout(() => box().innerHTML = '<div class="empty">Čtu kolekťák…</div>');
   try {
-    const pdfjs = await import('./vendor/pdf.min.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+    const pdfjs = await import('./vendor/pdf.min.js');
+    pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
     const r = await Kolektak.readKolektakPdf(pdfjs, new Uint8Array(await f.arrayBuffer()));
     if (!r.klienti.length) throw new Error('V souboru jsem nenašel žádné klienty. Je to opravdu kolekťák?');
     const m = String(r.vytvoreno || '').match(/D:(\d{4})(\d{2})(\d{2})/);
@@ -425,17 +485,21 @@ function diffHtml(r){
       ${z.f.map(([n,a,b,t]) => `${n}: <span class="old">${t ? a : fmt(a)}</span> → <span class="new">${t ? b : fmt(b)}</span>`).join(' · ')}</div>`).join('')}</div>` : ''}
     ${!prvni && pribyle.length ? `<div class="sec">Nové smlouvy</div><div class="card">${pribyle.map(p => `<div class="chg"><b>${esc(p.k.jmeno)}</b> <span class="small">${esc(p.c.cislo)} · po slevě ${fmt(p.c.zustatekPoSleve)}</span></div>`).join('')}</div>` : ''}
     ${zmizele.length ? `<div class="sec">Už nejsou v kolekťáku</div><div class="card">${zmizele.map(p => `<div class="chg"><b>${esc(p.k.jmeno)}</b> <span class="small">${esc(p.c.cislo)}${doplac.has(p.c.cislo) ? ' · doplaceno ✅' : ''}</span></div>`).join('')}</div>` : ''}
-    <button class="btn green" onclick="applyImport()" style="margin-top:6px">✔ Potvrdit a uložit</button>
+    <button class="btn green" id="applyBtn" onclick="applyImport()" style="margin-top:6px">✔ Potvrdit a uložit</button>
     <div class="small" style="text-align:center;margin-top:8px">Tvoje zapsané výběry zůstanou. Výběry s datem po ${fd(fromIso(r.datum))} se dál odečítají od zůstatků.</div>`;
 }
-function applyImport(){
+async function applyImport(){
   const r = pending; if (!r) return;
+  const btn = document.getElementById('applyBtn'); btn.disabled = true; btn.textContent = 'Ukládám…';
   state.kolektak = { tyden: r.tyden, rok: r.rok, datum: r.datum, oz: r.oz, nahrano: iso(TODAY), doplacene: r.doplacene, bezPlatby3m: r.bezPlatby3m };
   state.klienti = r.klienti;
-  pending = null; save(); go('list');
+  try { await saveKolektak(); pending = null; go('list'); }
+  catch (e) { btn.disabled = false; btn.textContent = '✔ Potvrdit a uložit'; alertBox('Kolekťák se nepodařilo uložit (' + esc(e && e.code || 'chyba') + '). Zkus to znovu.'); }
 }
+function alertBox(msg){ document.getElementById('imp').insertAdjacentHTML('beforeend', `<div class="card" style="color:var(--bad)">${msg}</div>`); }
 
 render();
+initStore();
 </script>
 </body>
 </html>
