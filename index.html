@@ -202,6 +202,10 @@ const prijmeni = k => k.jmeno.replace(/\(.*?\)/g, '').trim().split(' ').slice(-1
 const sorted = () => state.klienti.map((k,i) => ({k,i}))
   .sort((a,b) => prijmeni(a.k).localeCompare(prijmeni(b.k), 'cs') || a.k.jmeno.localeCompare(b.k.jmeno, 'cs'));
 const initials = n => n.split(' ').map(x => x[0]).join('').slice(0,2);
+// OBM30 / OBM50 = obnovený klient se slevou 30 % / 50 % na úrocích
+const obmSleva = c => { const m = String(c.obm || '').match(/OBM\s*(\d+)/i); return m ? +m[1] : null; };
+const obmBadges = k => [...new Set(k.smlouvy.map(obmSleva).filter(x => x != null))]
+  .map(x => `<span class="badge b-ok">🔄 Obnovený −${x} % úroky</span>`).join('');
 const offerBadges = k => clientOffers(k).map(n => { const [t,c] = nabLabel(n); return `<span class="badge ${c}">⭐ ${t}</span>`; }).join('');
 
 // --- navigace -----------------------------------------------------------------
@@ -246,7 +250,7 @@ function clientRow(k, i){
     <div class="avatar">${esc(initials(k.jmeno))}</div>
     <div class="mid"><div class="n">${esc(k.jmeno)}</div>
       <div class="s">${esc(k.obec)}${n ? ' · další splátka ' + fd(n) : ''}</div>
-      ${v > 0 ? `<span class="badge b-bad">Vybrat ${fmt(v)}</span>` : ''}${offerBadges(k)}</div>
+      ${v > 0 ? `<span class="badge b-bad">Vybrat ${fmt(v)}</span>` : ''}${offerBadges(k)}${obmBadges(k)}</div>
     <div class="r"><div class="small">po slevě</div><div class="amt">${fmt(clientZps(k))}</div></div>
   </div>`;
 }
@@ -330,6 +334,7 @@ function contractCard(c){
     </div>
     ${st.odecteno ? `<div class="small" style="margin-top:4px">už odečteny tvoje výběry po kolekťáku: −${fmt(st.odecteno)}</div>` : ''}
     ${c.nabidka ? `<div class="offer ${ncl}">⭐ Nabídka: ${nt}</div>` : ''}
+    ${obmSleva(c) != null ? `<div class="offer b-ok">🔄 Obnovený klient – sleva ${obmSleva(c)} % na úrocích</div>` : ''}
     <div class="next">
       <div class="d">${nd ? nd.getDate() + '.<small>' + MESICE[nd.getMonth()].slice(0,3) + '</small>' : '?'}</div>
       <div style="flex:1"><b>${nd ? 'Další splátka ' + fd(nd) : 'Výplatní den neuveden'}</b>
