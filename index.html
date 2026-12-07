@@ -184,7 +184,7 @@ const kolDatum = () => state.kolektak ? fromIso(state.kolektak.datum) : null;
 // Výběry zapsané PO datu kolekťáku v něm ještě nejsou -> odečteme je
 function poKolektaku(cislo){
   const kd = kolDatum();
-  return state.platby.filter(p => p.cislo === cislo && (!kd || fromIso(p.datum) > kd)).reduce((s,p) => s + p.castka, 0);
+  return state.platby.filter(p => p.cislo === cislo && (!kd || fromIso(p.datum) >= kd)).reduce((s,p) => s + p.castka, 0);
 }
 function stavSmlouvy(c){
   const x = poKolektaku(c.cislo);
@@ -432,9 +432,9 @@ function delPay(id){
 function closeSheet(){ document.getElementById('sheet').classList.remove('on'); }
 
 // --- výběry --------------------------------------------------------------------
-// Týden výběrů běží od pátku do čtvrtka (čtvrtek patří ještě do končícího týdne, pak přijde nový kolekťák)
+// Týden výběrů běží od čtvrtka do středy (ve čtvrtek ráno přijde nový kolekťák, platí do středy večer)
 function tydenVyberu(d){
-  const od = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 2) % 7);
+  const od = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 3) % 7);
   return { od, do: new Date(od.getFullYear(), od.getMonth(), od.getDate() + 6) };
 }
 function viewLog(el){
@@ -450,10 +450,10 @@ function viewLog(el){
     <div class="kpis">
       <div class="kpi"><div class="l">Vybráno v ${MESICE_6[TODAY.getMonth()]}</div><div class="v" style="color:var(--ok)">${fmt(vybranoTentoMesic())}</div></div>
       <div class="kpi"><div class="l">Tento týden</div><div class="v">${fmt(ps.filter(p => { const d = fromIso(p.datum); return d >= wk.od && d <= wk.do; }).reduce((s,p) => s + p.castka, 0))}</div>
-        <div class="h">pá ${wk.od.getDate()}. ${wk.od.getMonth()+1}. – čt ${wk.do.getDate()}. ${wk.do.getMonth()+1}.</div></div>
+        <div class="h">čt ${wk.od.getDate()}. ${wk.od.getMonth()+1}. – st ${wk.do.getDate()}. ${wk.do.getMonth()+1}.</div></div>
     </div>
     ${Object.entries(byWeek).map(([w,xs]) => { const t = tydenVyberu(fromIso(w));
-      return `<div class="sec">Týden pá ${dm(t.od)} – čt ${dm(t.do)} · celkem ${fmt(xs.reduce((s,p) => s + p.castka, 0))}</div><div class="card">` +
+      return `<div class="sec">Týden čt ${dm(t.od)} – st ${dm(t.do)} · celkem ${fmt(xs.reduce((s,p) => s + p.castka, 0))}</div><div class="card">` +
       xs.map(p => `<div class="hist"><div><b>${esc(kdo[p.cislo] || '(smlouva už není v kolekťáku)')}</b><div class="small">${fd(fromIso(p.datum))} · ${esc(p.cislo)}${p.pozn ? ' · ' + esc(p.pozn) : ''}</div></div><div style="font-weight:700;color:var(--ok)">+ ${fmt(p.castka)}</div></div>`).join('') + '</div>'; }).join('')
       || '<div class="empty">Zatím žádné výběry. Zapíšeš je v detailu klienta.</div>'}`;
 }
@@ -526,7 +526,7 @@ function diffHtml(r){
     ${!prvni && pribyle.length ? `<div class="sec">Nové smlouvy</div><div class="card">${pribyle.map(p => `<div class="chg"><b>${esc(p.k.jmeno)}</b> <span class="small">${esc(p.c.cislo)} · po slevě ${fmt(p.c.zustatekPoSleve)}</span></div>`).join('')}</div>` : ''}
     ${zmizele.length ? `<div class="sec">Už nejsou v kolekťáku</div><div class="card">${zmizele.map(p => `<div class="chg"><b>${esc(p.k.jmeno)}</b> <span class="small">${esc(p.c.cislo)}${doplac.has(p.c.cislo) ? ' · doplaceno ✅' : ''}</span></div>`).join('')}</div>` : ''}
     <button class="btn green" id="applyBtn" onclick="applyImport()" style="margin-top:6px">✔ Potvrdit a uložit</button>
-    <div class="small" style="text-align:center;margin-top:8px">Tvoje zapsané výběry zůstanou. Výběry s datem po ${fd(fromIso(r.datum))} se dál odečítají od zůstatků.</div>`;
+    <div class="small" style="text-align:center;margin-top:8px">Tvoje zapsané výběry zůstanou. Výběry od ${fd(fromIso(r.datum))} (den kolekťáku) v něm ještě nejsou, proto se dál odečítají od zůstatků.</div>`;
 }
 async function applyImport(){
   const r = pending; if (!r) return;
