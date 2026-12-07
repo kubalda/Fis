@@ -210,7 +210,10 @@ const initials = n => n.split(' ').map(x => x[0]).join('').slice(0,2);
 // splátka XX × 133 Kč – např. 14-05 = 665 Kč, 14-36 = 4 788 Kč, 14-50 = 6 650 Kč
 const SAZEBNIK = {};
 for (let x = 5; x <= 50; x++) SAZEBNIK['14-' + String(x).padStart(2, '0')] = { pujcka: x * 1000, celkem: x * 1862, splatka: x * 133, mesicu: 14 };
-const sazba = c => { const m = String(c.typ || '').match(/\b(\d{2}-\d{2})\b/); return m ? SAZEBNIK[m[1]] || null : null; };
+// Sazebník 17-XX (17 splátek): 17-10 až 17-50 po tisíci, pak 17-55 až 17-100 po pěti; celkem XX × 2 091 Kč, splátka XX × 123 Kč
+// – např. 17-10 = 1 230 Kč, 17-55 = 6 765 Kč, 17-70 = 8 610 Kč, 17-100 = 12 300 Kč
+for (let x = 10; x <= 100; x += x < 50 ? 1 : 5) SAZEBNIK['17-' + String(x).padStart(2, '0')] = { pujcka: x * 1000, celkem: x * 2091, splatka: x * 123, mesicu: 17 };
+const sazba = c => { const m = String(c.typ || '').match(/\b(\d{2}-\d{2,3})\b/); return m ? SAZEBNIK[m[1]] || null : null; };
 const obmSleva = c => { const m = String(c.obm || '').match(/OBM\s*(\d+)/i); return m ? +m[1] : null; };
 const obmBadges = k => [...new Set(k.smlouvy.map(obmSleva).filter(x => x != null))]
   .map(x => `<span class="badge b-ok">🔄 Obnovený −${x} % úroky</span>`).join('');
