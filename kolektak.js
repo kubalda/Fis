@@ -177,7 +177,7 @@
         s.vyplatniDen = num(s.vyplatniDen);
         if (s.posledniPlatba === '') s.posledniPlatba = null;
         s.historie = s._h ? Object.values(s._h).map(v => (v.match(/\d+/g) || []).map(Number)) : [];
-        delete s._h; delete s._hx; delete s._sx; delete s._sy; delete s._sp;
+        delete s._h; delete s._hx; s.pos = { page: s._sp, x: Math.round(s._sx * 10) / 10, y: Math.round(s._sy * 10) / 10 }; delete s._sx; delete s._sy; delete s._sp;
       }
     }
     return out;

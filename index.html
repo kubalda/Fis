@@ -458,68 +458,120 @@ function viewLog(el){
       || '<div class="empty">Zatím žádné výběry. Zapíšeš je v detailu klienta.</div>'}`;
 }
 
-// --- vytvoření kolekťáku s výběry za týden -------------------------------------
-function tydnyNabidka(){
-  const out = [], seen = new Set();
-  for (let i = 0; i < 8; i++) {
-    const w = tydenVyberu(new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() - 7 * i));
-    out.push(w); seen.add(iso(w.od));
-  }
-  return out;
+// --- vytvoření kolekťáku: originální PDF + dopsané výběry za týden ----------------
+// Týden kolekťáku = čt–st, do kterého patří den po vytvoření kolekťáku
+// (kolekťák ze čtvrtka ráno i ze středy večer platí pro týden od toho čtvrtka).
+function kolektakTyden(){
+  const d = kolDatum(); if (!d) return null;
+  return tydenVyberu(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
 }
 const tydenText = w => `čt ${w.od.getDate()}. ${w.od.getMonth()+1}. – st ${w.do.getDate()}. ${w.do.getMonth()+1}. ${w.do.getFullYear()}`;
-function vybranoZaTyden(w){
+function vyberyZaTyden(w){
   const m = {};
-  for (const p of state.platby) { const d = fromIso(p.datum); if (d >= w.od && d <= w.do) m[p.cislo] = (m[p.cislo] || 0) + p.castka; }
+  for (const p of state.platby) {
+    const d = fromIso(p.datum); if (d < w.od || d > w.do) continue;
+    const x = (m[p.cislo] ||= { castka: 0, data: [] });
+    x.castka += p.castka; x.data.push(d);
+  }
   return m;
 }
 function vytvoritHtml(){
-  const ws = tydnyNabidka();
+  const k = state.kolektak, w = kolektakTyden();
+  const lzeVytvorit = k.pdf && state.klienti.some(x => x.smlouvy.some(c => c.pos));
   return `<div class="card">
     <b style="font-size:16px">Vytvořit kolekťák s mými výběry</b>
-    <div class="small" style="margin:4px 0 8px">Vezme nahraný kolekťák a do políčka vpravo u každé smlouvy zapíše, kolik jsi za zvolený týden vybral.</div>
-    <label for="vk-w">Týden výběrů</label>
-    <select id="vk-w" onchange="vkInfo()">${ws.map((w,i) => `<option value="${i}">${tydenText(w)}${i === 0 ? ' (tento týden)' : ''}</option>`).join('')}</select>
+    <div class="small" style="margin:4px 0 8px">Vezme originální PDF kolekťáku a nic v něm nemění – jen do pravého rámečku u smlouvy dopíše, kolik jsi vybral, a do malého rámečku pod ním datum výběru.</div>
+    <div class="row"><span>Týden</span><span><b>${tydenText(w)}</b></span></div>
     <div id="vk-info" class="small" style="margin:8px 0"></div>
-    <button class="btn" id="vk-btn" onclick="vytvoritKolektak()">📄 Vytvořit PDF kolekťáku</button>
+    ${lzeVytvorit ? `<button class="btn" id="vk-btn" onclick="vytvoritKolektak()">📄 Vytvořit PDF kolekťáku</button>`
+      : `<div class="small" style="color:var(--bad)">Pro vytvoření je potřeba nahrát kolekťák ještě jednou (aplikace si teď ukládá i originální PDF).</div>`}
     <div id="vk-msg" class="small" style="margin-top:8px"></div>
   </div>`;
 }
 function vkInfo(){
-  const w = tydnyNabidka()[+document.getElementById('vk-w').value];
-  const m = vybranoZaTyden(w), cisla = new Set(state.klienti.flatMap(k => k.smlouvy.map(c => c.cislo)));
+  const el = document.getElementById('vk-info'); if (!el) return;
+  const m = vyberyZaTyden(kolektakTyden()), cisla = new Set(state.klienti.flatMap(k => k.smlouvy.map(c => c.cislo)));
   const v = Object.entries(m).filter(([c]) => cisla.has(c));
-  document.getElementById('vk-info').textContent = v.length
-    ? `V tomto týdnu: ${v.length} smluv s výběrem, celkem ${fmt(v.reduce((s,[,a]) => s + a, 0))}.`
+  el.textContent = v.length
+    ? `Zatím zapsáno: ${v.length} smluv s výběrem, celkem ${fmt(v.reduce((s,[,x]) => s + x.castka, 0))}.`
     : 'V tomto týdnu zatím nemáš zapsané žádné výběry.';
 }
-let pdfLibs = null;
-async function nactiPdfKnihovny(){
-  if (pdfLibs) return pdfLibs;
-  const script = src => new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => err(new Error('nepodařilo se načíst ' + src)); document.head.appendChild(s); });
-  const b64 = async url => { const r = await fetch(url); if (!r.ok) throw new Error('nepodařilo se načíst písmo'); const u = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  await Promise.all([script('./vendor/jspdf.umd.min.js'), script('./kolektak-pdf.js')]);
-  const [regular, bold] = await Promise.all([b64('./fonts/LiberationSans-Regular.ttf'), b64('./fonts/LiberationSans-Bold.ttf')]);
-  return pdfLibs = { jsPDF: window.jspdf.jsPDF, fonts: { regular, bold } };
+// uložení originálního PDF (v kouscích, dokument v databázi smí mít nejvýš 256 KiB)
+const CHUNK = 180000;
+const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const fromB64 = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+async function ulozPdf(bytes){
+  const b = toB64(bytes), id = 'p' + Date.now().toString(36), n = Math.ceil(b.length / CHUNK);
+  if (store.base) {
+    for (let i = 0; i < n; i++) await store.base.collection('pdf').doc(id + '-' + i).set({ d: b.slice(i * CHUNK, (i + 1) * CHUNK) });
+  } else {
+    try { localStorage.setItem('evidence-pdf-' + id, b); } catch { return null; }
+  }
+  return { id, n };
 }
-async function vytvoritKolektakData(w){
-  const { jsPDF, fonts } = await nactiPdfKnihovny();
-  const m = vybranoZaTyden(w);
-  const klienti = sorted().map(x => x.k);
-  return KolektakPdf.vytvor(jsPDF, fonts, { kolektak: state.kolektak, klienti, vybrano: c => m[c] || 0, tydenText: tydenText(w) });
+async function nactiPdf(meta){
+  if (!meta) throw new Error('chybí originální PDF – nahraj kolekťák znovu');
+  if (store.base) {
+    const parts = [];
+    for (let i = 0; i < meta.n; i++) {
+      const snap = await store.base.collection('pdf').doc(meta.id + '-' + i).get();
+      if (!snap.exists) throw new Error('originální PDF se nepodařilo načíst – nahraj kolekťák znovu');
+      parts.push(snap.data().d);
+    }
+    return fromB64(parts.join(''));
+  }
+  const b = localStorage.getItem('evidence-pdf-' + meta.id);
+  if (!b) throw new Error('originální PDF není v tomto zařízení – nahraj kolekťák znovu');
+  return fromB64(b);
+}
+async function smazPdf(meta){
+  if (!meta) return;
+  try {
+    if (store.base) for (let i = 0; i < meta.n; i++) await store.base.collection('pdf').doc(meta.id + '-' + i).delete();
+    else localStorage.removeItem('evidence-pdf-' + meta.id);
+  } catch {}
+}
+let pdfLib = null;
+const nactiPdfLib = () => pdfLib || (pdfLib = new Promise((ok, err) => {
+  const s = document.createElement('script'); s.src = './vendor/pdf-lib.min.js';
+  s.onload = () => ok(window.PDFLib); s.onerror = () => { pdfLib = null; err(new Error('nepodařilo se načíst knihovnu pro PDF')); };
+  document.head.appendChild(s);
+}));
+async function vytvoritKolektakData(){
+  const { PDFDocument, StandardFonts, rgb } = await nactiPdfLib();
+  const doc = await PDFDocument.load(await nactiPdf(state.kolektak.pdf));
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold), reg = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = doc.getPages(), m = vyberyZaTyden(kolektakTyden());
+  const cislo = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  let pocet = 0, celkem = 0;
+  for (const k of state.klienti) for (const c of k.smlouvy) {
+    const v = m[c.cislo]; if (!v || !c.pos || !pages[c.pos.page - 1]) continue;
+    const pg = pages[c.pos.page - 1], cx = c.pos.x + 474, y2 = c.pos.y - 30, y5 = c.pos.y - 69;
+    // velký rámeček: zakryje původní „0“ a napíše vybranou částku
+    pg.drawRectangle({ x: cx - 26, y: y2 - 3, width: 52, height: 13, color: rgb(1, 1, 1) });
+    const t = cislo(v.castka); let size = 10;
+    while (bold.widthOfTextAtSize(t, size) > 50 && size > 6) size -= 0.5;
+    pg.drawText(t, { x: cx - bold.widthOfTextAtSize(t, size) / 2, y: y2, size, font: bold, color: rgb(0, 0, 0) });
+    // malý rámeček pod ním: datum výběru
+    const dt = [...new Set(v.data.sort((a, b) => a - b).map(d => d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear()))].join(', ');
+    let ds = 7;
+    while (reg.widthOfTextAtSize(dt, ds) > 54 && ds > 4) ds -= 0.25;
+    pg.drawText(dt, { x: cx - reg.widthOfTextAtSize(dt, ds) / 2, y: y5, size: ds, font: reg, color: rgb(0, 0, 0) });
+    pocet++; celkem += v.castka;
+  }
+  return { data: await doc.save(), pocet, celkem };
 }
 async function vytvoritKolektak(){
   const btn = document.getElementById('vk-btn'), msg = document.getElementById('vk-msg');
-  const w = tydnyNabidka()[+document.getElementById('vk-w').value];
   btn.disabled = true; btn.textContent = 'Vytvářím…'; msg.textContent = '';
   try {
-    const data = await vytvoritKolektakData(w);
+    const r = await vytvoritKolektakData();
     const dl = window.claude && claude.use ? await claude.use('downloads') : null;
-    if (!dl) throw new Error('Ukládání souborů tady není dostupné. Otevři aplikaci v prohlížeči na claude.ai.');
-    const k = state.kolektak;
+    if (!dl) throw new Error('ukládání souborů tady není dostupné – otevři aplikaci v prohlížeči na claude.ai');
+    const k = state.kolektak, w = kolektakTyden();
     const jmeno = `Kolektak ${k.tyden}-${k.rok} vybrano ${w.od.getDate()}.${w.od.getMonth()+1}.-${w.do.getDate()}.${w.do.getMonth()+1}.pdf`;
-    await dl.save({ filename: jmeno, data: new Blob([data], { type: 'application/pdf' }) });
-    msg.style.color = 'var(--ok)'; msg.textContent = '✔ Kolekťák je uložený.';
+    await dl.save({ filename: jmeno, data: new Blob([r.data], { type: 'application/pdf' }) });
+    msg.style.color = 'var(--ok)'; msg.textContent = `✔ Kolekťák je uložený (${r.pocet} smluv s výběrem, celkem ${fmt(r.celkem)}).`;
   } catch (e) {
     msg.style.color = 'var(--bad)';
     msg.textContent = e && e.code === 'declined' ? 'Uložení jsi zrušil.'
@@ -554,7 +606,9 @@ document.getElementById('file').onchange = async e => {
   try {
     const pdfjs = await import('./vendor/pdf.min.js');
     pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
-    const r = await Kolektak.readKolektakPdf(pdfjs, new Uint8Array(await f.arrayBuffer()));
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const r = await Kolektak.readKolektakPdf(pdfjs, bytes.slice());
+    r.bytes = bytes;
     if (!r.klienti.length) throw new Error('V souboru jsem nenašel žádné klienty. Je to opravdu kolekťák?');
     const m = String(r.vytvoreno || '').match(/D:(\d{4})(\d{2})(\d{2})/);
     r.datum = m ? `${m[1]}-${m[2]}-${m[3]}` : iso(TODAY);
@@ -604,9 +658,16 @@ function diffHtml(r){
 async function applyImport(){
   const r = pending; if (!r) return;
   const btn = document.getElementById('applyBtn'); btn.disabled = true; btn.textContent = 'Ukládám…';
-  state.kolektak = { tyden: r.tyden, rok: r.rok, datum: r.datum, oz: r.oz, kod: r.kod || '', nahrano: iso(TODAY), doplacene: r.doplacene, bezPlatby3m: r.bezPlatby3m, sumarizace: r.sumarizace || null };
-  state.klienti = r.klienti;
-  try { await saveKolektak(); pending = null; go('list'); }
+  try {
+    const stary = state.kolektak && state.kolektak.pdf;
+    // originál PDF se ukládá jako první, aby kolekťák nikdy neodkazoval na chybějící soubor
+    const pdf = await ulozPdf(r.bytes);
+    state.kolektak = { tyden: r.tyden, rok: r.rok, datum: r.datum, oz: r.oz, kod: r.kod || '', nahrano: iso(TODAY), doplacene: r.doplacene, bezPlatby3m: r.bezPlatby3m, sumarizace: r.sumarizace || null, pdf };
+    state.klienti = r.klienti;
+    await saveKolektak(); pending = null;
+    if (stary && (!pdf || stary.id !== pdf.id)) smazPdf(stary);
+    go('list');
+  }
   catch (e) { btn.disabled = false; btn.textContent = '✔ Potvrdit a uložit'; alertBox('Kolekťák se nepodařilo uložit (' + esc(e && e.code || 'chyba') + '). Zkus to znovu.'); }
 }
 function alertBox(msg){ document.getElementById('imp').insertAdjacentHTML('beforeend', `<div class="card" style="color:var(--bad)">${msg}</div>`); }
