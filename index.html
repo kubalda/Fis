@@ -244,7 +244,7 @@ function clientRow(k, i){
   </div>`;
 }
 function viewList(el){
-  document.getElementById('title').textContent = 'Moji klienti';
+  document.getElementById('title').textContent = 'Moji klienti (' + state.klienti.length + ')';
   const pocetNab = state.klienti.filter(k => clientOffers(k).length).length;
   el.innerHTML = `
     <div class="kpis">
