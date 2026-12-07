@@ -124,7 +124,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const lsGet = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
 let state = lsGet() || { kolektak: null, klienti: [], platby: [] };
 const cache = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
-const store = { db: null, base: null, ready: false, err: '' };
+const store = { db: null, base: null, ready: false, err: '', loading: !!(window.claude && window.claude.use) };
 const save = cache; // jen lokální mezipaměť; trvalé zápisy jdou přes saveKolektak / addPay / removePay
 
 async function initStore(){
@@ -135,23 +135,24 @@ async function initStore(){
     if (!db || !uid) throw 0;
     store.db = db;
     store.base = db.doc('data/users/' + uid + '/main');
-    const t = setTimeout(() => { store.err = 'Data se zatím nepodařilo načíst ze serveru – zobrazuji poslední uloženou kopii.'; render(); }, 10000);
+    const t = setTimeout(() => { store.err = 'Data se zatím nepodařilo načíst ze serveru – zobrazuji poslední uloženou kopii.'; store.loading = false; render(true); }, 10000);
     let got = 0;
     const done = () => { if (++got >= 2) { clearTimeout(t); store.err = ''; store.ready = true; } };
     db.doc('data/users/' + uid + '/kolektak').onSnapshot(snap => {
       const d = snap.exists ? snap.data() : null;
       state.kolektak = d ? d.kolektak : null;
       state.klienti = d ? structuredClone(d.klienti) : [];
+      if (d || !snap.metadata.fromCache) store.loading = false;
       if (!snap.metadata.fromCache) done();
       cache(); rerender();
-    }, e => { store.err = 'Spojení s úložištěm se přerušilo. Obnov stránku.'; rerender(); });
+    }, e => { store.err = 'Spojení s úložištěm se přerušilo. Obnov stránku.'; store.loading = false; rerender(); });
     store.base.collection('platby').onSnapshot(snap => {
       state.platby = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (!snap.metadata.fromCache) done();
       cache(); rerender();
-    }, e => { store.err = 'Spojení s úložištěm se přerušilo. Obnov stránku.'; rerender(); });
+    }, e => { store.err = 'Spojení s úložištěm se přerušilo. Obnov stránku.'; store.loading = false; rerender(); });
     store.kolRef = db.doc('data/users/' + uid + '/kolektak');
-  } catch { store.db = null; }
+  } catch { store.db = null; store.loading = false; render(true); }
 }
 // znovu vykreslit, jen pokud uživatel zrovna nepíše do formuláře
 function rerender(){ if (!document.getElementById('sheet').classList.contains('on') && !pending) render(true); }
@@ -216,6 +217,11 @@ function render(keep){
   const el = document.getElementById('view');
   document.getElementById('note').textContent = store.err;
   document.getElementById('note').classList.toggle('hide', !store.err);
+  if (!state.klienti.length && store.loading && v !== 'import') {
+    document.getElementById('title').textContent = 'Evidence splátek';
+    el.innerHTML = '<div class="empty"><div style="font-size:40px">⏳</div><p>Načítám tvoje klienty…</p></div>';
+    return;
+  }
   if (!state.klienti.length && v !== 'import') return viewEmpty(el);
   ({list:viewList, client:() => viewClient(+arg), offers:viewOffers, log:viewLog, import:viewImport}[v] || viewList)(el);
   if (!keep) window.scrollTo(0,0);
