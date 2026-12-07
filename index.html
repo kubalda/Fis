@@ -158,7 +158,13 @@ async function initStore(){
   } catch { store.db = null; store.loading = false; render(true); }
 }
 // znovu vykreslit, jen pokud uživatel zrovna nepíše do formuláře
-function rerender(){ if (!document.getElementById('sheet').classList.contains('on') && !pending) render(true); }
+function rerender(){
+  if (document.getElementById('sheet').classList.contains('on') || pending) return;
+  // při psaní do hledání jen obnovit seznam, aby se neztratil text a kurzor
+  const q = document.activeElement && document.activeElement.classList.contains('search') ? document.activeElement.value : null;
+  if (q !== null) return filterList(q);
+  render(true);
+}
 async function saveKolektak(){
   cache();
   if (store.kolRef) await store.kolRef.set({ kolektak: state.kolektak, klienti: state.klienti });
