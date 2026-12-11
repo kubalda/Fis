@@ -346,7 +346,7 @@ function contractCard(c){
   return `<div class="card">
     <div class="contract-h"><b>Smlouva ${esc(c.cislo)}</b><span class="pill">${esc(c.typ || '')}</span></div>
     <div class="three">
-      <div><div class="small">Zůstatek po slevě</div><div class="big">${fmt(st.zps)}</div></div>
+      <div><div class="small">Zbývá splatit</div><div class="big">${fmt(st.zbyva)}</div></div>
       <div><div class="small">Sleva</div><div class="big" style="color:var(--ok)">${fmt(c.sleva)}</div></div>
       <div><div class="small">Pravidelná splátka</div><div class="big" style="color:var(--brand)">${sazba(c) ? fmt(sazba(c).splatka) : '—'}</div>
         <div class="small">${sazba(c) ? 'měsíčně' : 'typ není v sazebníku'}</div></div>
@@ -361,7 +361,7 @@ function contractCard(c){
     </div>
     <div style="margin-top:10px">
       <div class="row"><span>Vybrat</span><span style="color:${st.vybrat ? 'var(--bad)' : 'inherit'};font-weight:600">${fmt(st.vybrat)}</span></div>
-      <div class="row"><span>Zbývá splatit</span><span>${fmt(st.zbyva)}</span></div>
+      <div class="row"><span>Zůstatek po slevě</span><span>${fmt(st.zps)}</span></div>
       <div class="row"><span>Celkem</span><span>${fmt(c.celkem)}</span></div>
       <div class="row"><span>Splátka (kolekťák)</span><span>${fmt(c.splatka)}</span></div>
       <div class="row"><span>Nedoplatek</span><span>${fmt(c.nedoplatek)}</span></div>
@@ -389,7 +389,7 @@ function openPay(i){
   document.getElementById('sheetBody').innerHTML = `
     <h2>Zapsat výběr</h2><div class="small">${esc(k.jmeno)}</div>
     <label>Smlouva</label>
-    <select id="pc" onchange="updPrev(${i})">${k.smlouvy.map((c,j) => `<option value="${j}">${esc(c.cislo)} – po slevě ${fmt(stavSmlouvy(c).zps)}</option>`).join('')}</select>
+    <select id="pc" onchange="updPrev(${i})">${k.smlouvy.map((c,j) => `<option value="${j}">${esc(c.cislo)} – zbývá ${fmt(stavSmlouvy(c).zbyva)}</option>`).join('')}</select>
     <label>Vybraná částka (Kč)</label>
     <input id="pa" class="amount" inputmode="numeric" value="" placeholder="0" oninput="updPrev(${i})">
     <div class="quick">${[500,1000,2000,3000].map(v => `<button onclick="pa.value=${v};updPrev(${i})">${v}</button>`).join('')}</div>
@@ -404,9 +404,9 @@ function openPay(i){
 }
 function updPrev(i){
   const c = state.klienti[i].smlouvy[+pc.value], a = +String(pa.value).replace(/\s/g,'') || 0, st = stavSmlouvy(c);
-  prev.innerHTML = `<div class="row"><span>Zůstatek po slevě nyní</span><span>${fmt(st.zps)}</span></div>
+  prev.innerHTML = `<div class="row"><span>Zbývá splatit nyní</span><span>${fmt(st.zbyva)}</span></div>
     <div class="row"><span>Vybráno</span><span style="color:var(--ok)">− ${fmt(a)}</span></div>
-    <div class="row"><span><b>Po slevě po výběru</b></span><span><b>${fmt(st.zps - a)}</b></span></div>
+    <div class="row"><span><b>Zbývá po výběru</b></span><span><b>${fmt(st.zbyva - a)}</b></span></div>
     <div class="row"><span>Další splátka</span><span>${fd(nextDue(c))}</span></div>`;
 }
 async function savePay(i){
