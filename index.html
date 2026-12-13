@@ -274,10 +274,11 @@ function clientRow(k, i){
 function viewList(el){
   document.getElementById('title').textContent = 'Moji klienti (' + state.klienti.length + ')';
   const pocetNab = state.klienti.filter(k => clientOffers(k).length).length;
+  const wt = kolektakTyden() || tydenVyberu(TODAY), vt = vyberyZaTyden(wt);
   el.innerHTML = `
     <div class="kpis">
-      <div class="kpi click" onclick="go('log')"><div class="l">Vybráno v ${MESICE_6[TODAY.getMonth()]}</div>
-        <div class="v" style="color:var(--ok)">${fmt(vybranoTentoMesic())}</div><div class="h">${state.platby.filter(p=>fromIso(p.datum).getMonth()===TODAY.getMonth()).length} výběrů</div></div>
+      <div class="kpi click" onclick="go('log')"><div class="l">Vybráno tento týden</div>
+        <div class="v" style="color:var(--ok)">${fmt(Object.values(vt).reduce((s,x) => s + x.castka, 0))}</div><div class="h">čt ${wt.od.getDate()}. ${wt.od.getMonth()+1}. – st ${wt.do.getDate()}. ${wt.do.getMonth()+1}.</div></div>
       <div class="kpi click" onclick="go('offers')"><div class="l">Nabídky</div>
         <div class="v" style="color:var(--ref)">${pocetNab} ${pocetNab===1?'klient':pocetNab>=2&&pocetNab<=4?'klienti':'klientů'}</div><div class="h">klepni pro seznam ›</div></div>
     </div>
