@@ -336,12 +336,12 @@ function viewClient(i){
       </div>
       ${k.dohoda ? `<div class="small" style="margin-top:10px;background:#fffbeb;padding:8px;border-radius:8px;color:#78350f">📝 Dohoda: ${esc(k.dohoda)}</div>` : ''}
     </div>
-    ${k.smlouvy.map(c => contractCard(c)).join('')}
+    ${k.smlouvy.map((c,j) => contractCard(c, k.smlouvy.length > 1 ? [i,j] : null)).join('')}
     <div class="sec">Moje výběry</div>
     <div class="card">${historyHtml(k)}</div>
-    <div class="fab"><button class="btn" onclick="openPay(${i})">＋ Zapsat výběr</button></div>`;
+    ${k.smlouvy.length === 1 ? `<div class="fab"><button class="btn" onclick="openPay(${i},0)">＋ Zapsat výběr</button></div>` : ''}`;
 }
-function contractCard(c){
+function contractCard(c, btn){
   const st = stavSmlouvy(c), nd = nextDue(c), lp = lastPay(c);
   const [nt, ncl] = c.nabidka ? nabLabel(c.nabidka) : [];
   return `<div class="card">
@@ -360,6 +360,7 @@ function contractCard(c){
       <div style="flex:1"><b>${nd ? 'Další splátka ' + fd(nd) : 'Výplatní den neuveden'}</b>
         <div class="small">${nd ? 'za ' + dnu(TODAY, nd) + ' dní · výplatní den ' + c.vyplatniDen + '. v měsíci' : ''}</div></div>
     </div>
+    ${btn ? `<button class="btn" style="margin-top:10px" onclick="openPay(${btn[0]},${btn[1]})">＋ Zapsat výběr na ${esc(c.cislo)}</button>` : ''}
     <div style="margin-top:10px">
       <div class="row"><span>Vybrat</span><span style="color:${st.vybrat ? 'var(--bad)' : 'inherit'};font-weight:600">${fmt(st.vybrat)}</span></div>
       <div class="row"><span>Zůstatek po slevě</span><span>${fmt(st.zps)}</span></div>
@@ -385,12 +386,13 @@ function historyHtml(k){
 }
 
 // --- zápis výběru --------------------------------------------------------------
-function openPay(i){
+function openPay(i, j = 0){
   const k = state.klienti[i];
   document.getElementById('sheetBody').innerHTML = `
     <h2>Zapsat výběr</h2><div class="small">${esc(k.jmeno)}</div>
     <label>Smlouva</label>
-    <select id="pc" onchange="updPrev(${i})">${k.smlouvy.map((c,j) => `<option value="${j}">${esc(c.cislo)} – zbývá ${fmt(stavSmlouvy(c).zbyva)}</option>`).join('')}</select>
+    <input type="hidden" id="pc" value="${j}">
+    <div style="font-weight:700;font-size:17px;padding:10px 12px;background:#eff6ff;border-radius:10px">${esc(k.smlouvy[j].cislo)}${k.smlouvy[j].typ ? ' · ' + esc(k.smlouvy[j].typ) : ''}</div>
     <label>Vybraná částka (Kč)</label>
     <input id="pa" class="amount" inputmode="numeric" value="" placeholder="0" oninput="updPrev(${i})">
     <div class="quick">${[500,1000,2000,3000].map(v => `<button onclick="pa.value=${v};updPrev(${i})">${v}</button>`).join('')}</div>
