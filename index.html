@@ -337,8 +337,8 @@ function viewClient(i){
       ${k.dohoda ? `<div class="small" style="margin-top:10px;background:#fffbeb;padding:8px;border-radius:8px;color:#78350f">📝 Dohoda: ${esc(k.dohoda)}</div>` : ''}
     </div>
     ${k.smlouvy.map((c,j) => contractCard(c, k.smlouvy.length > 1 ? [i,j] : null)).join('')}
-    <div class="sec">Moje výběry</div>
-    <div class="card">${historyHtml(k)}</div>
+    <div class="sec">Moje výběry – tento týden</div>
+    ${historyHtml(k)}
     ${k.smlouvy.length === 1 ? `<div class="fab"><button class="btn" onclick="openPay(${i},0)">＋ Zapsat výběr</button></div>` : ''}`;
 }
 function contractCard(c, btn){
@@ -379,10 +379,15 @@ function contractCard(c, btn){
 function historyHtml(k){
   const ps = state.platby.filter(p => k.smlouvy.some(c => c.cislo === p.cislo))
     .sort((a,b) => b.datum.localeCompare(a.datum));
-  if (!ps.length) return '<div class="small">Zatím žádné zapsané výběry.</div>';
-  return ps.map(p => `<div class="hist"><div><b>${fd(fromIso(p.datum))}</b><div class="small">${esc(p.cislo)}${p.pozn ? ' · ' + esc(p.pozn) : ''}</div></div>
-    <div style="text-align:right"><div style="font-weight:700;color:var(--ok)">+ ${fmt(p.castka)}</div>
-    <a class="small" style="color:var(--bad);cursor:pointer" onclick="delPay('${esc(p.id)}')">smazat</a></div></div>`).join('');
+  const w = kolektakTyden() || tydenVyberu(TODAY);
+  const ted = ps.filter(p => fromIso(p.datum) >= w.od), archiv = ps.filter(p => fromIso(p.datum) < w.od);
+  const radek = (p, a) => `<div class="hist"><div><b>${fd(fromIso(p.datum))}</b><div class="small">${esc(p.cislo)}${p.pozn ? ' · ' + esc(p.pozn) : ''}</div></div>
+    <div style="text-align:right">${a ? `<div style="font-weight:700">${fmt(p.castka)}</div>`
+      : `<div style="font-weight:700;color:var(--ok)">+ ${fmt(p.castka)}</div>
+    <a class="small" style="color:var(--bad);cursor:pointer" onclick="delPay('${esc(p.id)}')">smazat</a>`}</div></div>`;
+  return `<div class="card">${ted.map(p => radek(p, false)).join('') || '<div class="small">Tento týden zatím žádný výběr.</div>'}</div>
+    ${archiv.length ? `<hr style="border:0;border-top:2px solid #94a3b8;margin:18px 4px 4px">
+    <div class="sec">Archiv výběrů</div><div class="card">${archiv.map(p => radek(p, true)).join('')}</div>` : ''}`;
 }
 
 // --- zápis výběru --------------------------------------------------------------
